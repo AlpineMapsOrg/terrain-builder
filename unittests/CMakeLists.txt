@@ -23,7 +23,6 @@ endif()
 
 function(atb_configure_test target)
     target_compile_definitions(${target} PRIVATE
-        CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS
         ALP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/"
         ALP_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output/"
         ALP_UNITTESTS_EXTENDED=$<BOOL:${ALP_UNITTESTS_EXTENDED}>
@@ -40,7 +39,7 @@ add_executable(unittests_terrainlib
     throwing_assertions.cpp
     tracked.h
 
-    terrainlib/chunked_ring_buffer.cpp
+    terrainlib/cli_support_for_each_with_progress.cpp
     terrainlib/cli_support_octree_id.cpp
     terrainlib/cli_support_stop_signal.cpp
     terrainlib/convert.cpp
@@ -61,8 +60,10 @@ add_executable(unittests_terrainlib
     terrainlib/expected_utils.cpp
     terrainlib/file_error.cpp
     terrainlib/fixed_vector.cpp
+    terrainlib/fn_sink.cpp
+    terrainlib/geometry_bounds.cpp
+    terrainlib/geometry_compare.cpp
     terrainlib/geometry_frames.cpp
-    terrainlib/geometry_geometry.cpp
     terrainlib/gis_dataset.cpp
     terrainlib/gis_dataset_reading.cpp
     terrainlib/gis_error.cpp
@@ -101,8 +102,10 @@ add_executable(unittests_terrainlib
     terrainlib/io_json_value.cpp
     terrainlib/io_limits.cpp
     terrainlib/io_mat.cpp
+    terrainlib/io_scratch_directory.cpp
     terrainlib/io_text.cpp
     terrainlib/mem.cpp
+    terrainlib/merging_sink.cpp
     terrainlib/mesh_boundary.cpp
     terrainlib/mesh_bounds.cpp
     terrainlib/mesh_cleanup.cpp
@@ -161,6 +164,7 @@ add_executable(unittests_terrainlib
     terrainlib/segmented_buffer.cpp
     terrainlib/sf_publish.cpp
     terrainlib/sf_validate_index.cpp
+    terrainlib/sink.cpp
     terrainlib/spatial_lookup.cpp
     terrainlib/spsc_channel.cpp
     terrainlib/stamp_set.cpp
@@ -257,6 +261,55 @@ if(TARGET dagbuilderlib)
     )
     target_link_libraries(unittests_dagbuilder PUBLIC dagbuilderlib Catch2::Catch2WithMain)
     atb_configure_test(unittests_dagbuilder)
+endif()
+
+if(TARGET bvhbuilderlib)
+    add_executable(unittests_bvhbuilder
+        catch2_helpers.h
+        throwing_assertions.cpp
+        temp_directory.h
+        bvh_builder/frontier_helpers.h
+        bvh_builder/admission_gate.cpp
+        bvh_builder/batch.cpp
+        bvh_builder/batch_cache.cpp
+        bvh_builder/batch_reader.cpp
+        bvh_builder/batch_storage.cpp
+        bvh_builder/bounded_cache.cpp
+        bvh_builder/frontier_build.cpp
+        bvh_builder/chunk_merger.cpp
+        bvh_builder/cut_rule.cpp
+        bvh_builder/find_root.cpp
+        bvh_builder/flat_traverse.cpp
+        bvh_builder/flatten_dag.cpp
+        bvh_builder/frustum.cpp
+        bvh_builder/json_glm.cpp
+        bvh_builder/json_octree.cpp
+        bvh_builder/json_serialize.cpp
+        bvh_builder/pseudo_lbvh_build.cpp
+        bvh_builder/merge_cost.cpp
+        bvh_builder/merge_runs.cpp
+        bvh_builder/morton_utils.cpp
+        bvh_builder/nearest_search.cpp
+        bvh_builder/node_cache.cpp
+        bvh_builder/gated_ploc_build.cpp
+        bvh_builder/hploc_build.cpp
+        bvh_builder/prefix_map.cpp
+        bvh_builder/row_buffer.cpp
+        bvh_builder/run_round.cpp
+        bvh_builder/segment_stack.cpp
+        bvh_builder/select_cut.cpp
+        bvh_builder/sort_by_morton.cpp
+        bvh_builder/sort_frontier.cpp
+        bvh_builder/split_into_sorted_runs.cpp
+        bvh_builder/tabulate_splits.cpp
+        bvh_builder/traverse.cpp
+        bvh_builder/visit_dag.cpp
+        bvh_builder/traverse_tree.cpp
+        bvh_builder/widen_build.cpp
+        bvh_builder/write_wide_nodes.cpp
+    )
+    target_link_libraries(unittests_bvhbuilder PUBLIC bvhbuilderlib Catch2::Catch2WithMain)
+    atb_configure_test(unittests_bvhbuilder)
 endif()
 
 if(TARGET sfmergerlib)

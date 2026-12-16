@@ -36,7 +36,7 @@
 #include "error/Context.h"
 #include "error/try.h"
 #include "error/utils.h"
-#include "geometry/geometry.h"
+#include "geometry/bounds.h"
 #include "gis/CplError.h"
 #include "gis/srs/Axis.h"
 #include "gis/srs/Kind.h"

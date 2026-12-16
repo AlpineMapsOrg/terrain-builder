@@ -37,7 +37,7 @@
 #include <opencv2/opencv.hpp>
 #include <radix/geometry.h>
 
-#include "geometry/geometry.h"
+#include "geometry/bounds.h"
 #include "numeric/glm_math.h"
 #include "numeric/int_math.h"
 #include "numeric/checked_cast.h"

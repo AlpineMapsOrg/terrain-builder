@@ -24,6 +24,7 @@
 
 #include "mesh/SimpleMesh.h"
 #include "log.h"
+#include "geometry/bounds.h"
 #include "hierarchy/NodeStatusOrMissing.h"
 #include "mask.h"
 #include "octree/Id.h"

@@ -25,7 +25,7 @@
 #include <stdexcept>
 #include <thread>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <libassert/assert.hpp>
 
 using namespace std::literals;

@@ -111,34 +111,60 @@ struct Group {
     radix::geometry::Aabb3d bounds;
 };
 
-struct NodeMetadata {
-    std::vector<uint32_t> group_assignment;
-    std::vector<Group> groups;
-};
-
 } // namespace v1
 
-namespace v2 {
+namespace v4 {
+
+struct ClusterMetadata {
+    uint32_t group_index;
+    radix::geometry::Aabb3d bounds;
+};
 
 struct NodeMetadata {
-    std::vector<uint32_t> group_assignment;
-    std::vector<uint32_t> triangle_counts;
+    std::vector<ClusterMetadata> clusters;
+    std::vector<v1::Group> groups;
+};
+
+} // namespace v4
+
+namespace v5 {
+
+// The group index the file stores for a leaf cluster.
+constexpr uint32_t null_group_index = std::numeric_limits<uint32_t>::max();
+
+struct NodeMetadata {
+    std::vector<v4::ClusterMetadata> clusters;
     std::vector<v1::Group> groups;
 
-    static NodeMetadata from_previous(v1::NodeMetadata previous) {
-        LOG_WARN_ONCE("Reading v1 node metadata which didn't include triangle counts, filling with 0");
-        const size_t cluster_count = previous.group_assignment.size();
+    static NodeMetadata from_previous(v4::NodeMetadata previous) {
+        // v4 gives every leaf cluster a group of its own, the only kind of group without children.
+        std::vector<uint32_t> new_group_indices(previous.groups.size(), null_group_index);
+        std::vector<v1::Group> groups;
+        for (const auto [group_index, group] : enumerate(previous.groups)) {
+            if (!group.children.empty()) {
+                new_group_indices[group_index] = groups.size();
+                groups.push_back(std::move(group));
+            }
+        }
+
+        // An index past the v4 groups stays past the v5 groups, so validation still rejects it.
+        std::vector<v4::ClusterMetadata> clusters = std::move(previous.clusters);
+        for (v4::ClusterMetadata& cluster : clusters) {
+            if (cluster.group_index < new_group_indices.size()) {
+                cluster.group_index = new_group_indices[cluster.group_index];
+            }
+        }
+
         return {
-            .group_assignment = std::move(previous.group_assignment),
-            .triangle_counts = std::vector<uint32_t>(cluster_count),
-            .groups = std::move(previous.groups),
+            .clusters = std::move(clusters),
+            .groups = std::move(groups),
         };
     }
 };
 
-} // namespace v2
+} // namespace v5
 
-using MetadataSchema = io::envelope::PayloadSchema<"dag.NodeMetadata", io::envelope::Version<1, v1::NodeMetadata>, io::envelope::Version<2, v2::NodeMetadata>>;
+using MetadataSchema = io::envelope::PayloadSchema<"dag.NodeMetadata", io::envelope::Version<4, v4::NodeMetadata>, io::envelope::Version<5, v5::NodeMetadata>>;
 using ClusteringSchema = io::envelope::PayloadSchema<"dag.Clustering", io::envelope::Version<1, v1::Clustering>>;
 using NodeMetadata = MetadataSchema::Latest;
 using Clustering = ClusteringSchema::Latest;
@@ -174,31 +200,49 @@ std::optional<uint32_t> decode_texture_id(const uint32_t texture_id) {
     }
 }
 
+uint32_t encode_group_index(const std::optional<uint32_t> group_index) {
+    ASSERT(group_index != v5::null_group_index, "the group index is the one the file reserves for a leaf cluster");
+    return group_index.value_or(v5::null_group_index);
+}
+
+std::optional<uint32_t> decode_group_index(const uint32_t group_index) {
+    if (group_index == v5::null_group_index) {
+        return std::nullopt;
+    } else {
+        return group_index;
+    }
+}
+
 NodeMetadata encode_metadata(const dag::NodeMetadata& metadata) {
     std::vector<v1::Group> groups;
     groups.reserve(metadata.groups.size());
-    for (const dag::Group& group : metadata.groups) {
+    for (const dag::GroupMetadata& group : metadata.groups) {
         std::vector<v1::Id> children;
         children.reserve(group.children.size());
-        for (const dag::Id& child : group.children) {
-            children.push_back({ .source_batch = encode_octree_id(child.source_batch), .cluster_index = child.cluster_index });
+        for (const dag::ClusterId& child : group.children) {
+            children.push_back({ .source_batch = encode_octree_id(child.batch), .cluster_index = child.cluster_index });
         }
         groups.push_back({ .children = std::move(children), .error = group.error, .bounds = group.bounds });
     }
 
+    std::vector<v4::ClusterMetadata> clusters;
+    clusters.reserve(metadata.clusters.size());
+    for (const dag::ClusterMetadata& cluster : metadata.clusters) {
+        clusters.push_back({ .group_index = encode_group_index(cluster.group_index), .bounds = cluster.bounds });
+    }
+
     return {
-        .group_assignment = metadata.group_assignment,
-        .triangle_counts = metadata.triangle_counts,
+        .clusters = std::move(clusters),
         .groups = std::move(groups),
     };
 }
 
 alp::Result<dag::NodeMetadata, store::CorruptData> decode_metadata(NodeMetadata metadata) {
-    std::vector<dag::Group> groups;
+    std::vector<dag::GroupMetadata> groups;
     groups.reserve(metadata.groups.size());
     for (const auto [group_index, group] : enumerate(metadata.groups)) {
         const auto group_context = alp::make_context("decoding group {}", group_index);
-        std::vector<dag::Id> children;
+        std::vector<dag::ClusterId> children;
         children.reserve(group.children.size());
         for (const v1::Id& child : group.children) {
             ALP_TRY_CONTEXT(const octree::Id source_batch, decode_octree_id(child.source_batch), group_context);
@@ -207,9 +251,14 @@ alp::Result<dag::NodeMetadata, store::CorruptData> decode_metadata(NodeMetadata 
         groups.push_back({ .children = std::move(children), .error = group.error, .bounds = group.bounds });
     }
 
+    std::vector<dag::ClusterMetadata> clusters;
+    clusters.reserve(metadata.clusters.size());
+    for (const v4::ClusterMetadata& cluster : metadata.clusters) {
+        clusters.push_back({ .group_index = decode_group_index(cluster.group_index), .bounds = cluster.bounds });
+    }
+
     return dag::NodeMetadata{
-        .group_assignment = std::move(metadata.group_assignment),
-        .triangle_counts = std::move(metadata.triangle_counts),
+        .clusters = std::move(clusters),
         .groups = std::move(groups),
     };
 }

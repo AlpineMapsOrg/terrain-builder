@@ -134,6 +134,7 @@ set(ALP_CLI_COMPONENT_OPTIONS
     ALP_BUILD_SF_INDEX_BROWSER
     ALP_BUILD_DAG_BUILDER
     ALP_BUILD_DAG_CONVERT_DEBUG
+    ALP_BUILD_BVH_BUILDER
 )
 set(ALP_NEEDS_CLI11 OFF)
 foreach(option_name IN LISTS ALP_CLI_COMPONENT_OPTIONS)
@@ -167,6 +168,12 @@ if(ALP_BUILD_DAG_BUILDER OR ALP_BUILD_DAG_CONVERT_DEBUG)
     set(METIS_INSTALL OFF CACHE BOOL "" FORCE)
     alp_add_git_repository(metis URL https://github.com/scivision/metis COMMITISH v5.2.1.2)
     target_compile_definitions(metis INTERFACE IDXTYPEWIDTH=32 REALTYPEWIDTH=32)
+endif()
+
+if(ALP_BUILD_BVH_BUILDER)
+    alp_add_git_repository(glaze URL https://github.com/stephenberry/glaze.git COMMITISH v9.0.0 DO_NOT_ADD_SUBPROJECT)
+    add_library(glaze INTERFACE)
+    target_include_directories(glaze SYSTEM INTERFACE ${glaze_SOURCE_DIR}/include)
 endif()
 
 if(ALP_BUILD_SF_BROWSER)
@@ -223,11 +230,14 @@ endif()
 if(ALP_BUILD_SF_INDEX_BROWSER)
     add_subdirectory(sf_index_browser)
 endif()
-if(ALP_BUILD_DAG_BUILDER OR ALP_BUILD_DAG_CONVERT_DEBUG)
+if(ALP_BUILD_DAG_BUILDER OR ALP_BUILD_DAG_CONVERT_DEBUG OR ALP_BUILD_BVH_BUILDER)
     add_subdirectory(dag_builder)
 endif()
 if(ALP_BUILD_DAG_CONVERT_DEBUG)
     add_subdirectory(dag_convert_debug)
+endif()
+if(ALP_BUILD_BVH_BUILDER)
+    add_subdirectory(bvh_builder)
 endif()
 if(ALP_BUILD_SF_BROWSER)
     add_subdirectory(sf_browser)

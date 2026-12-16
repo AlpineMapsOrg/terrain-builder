@@ -28,6 +28,7 @@
 
 #include "utils.h"
 #include "earth.h"
+#include "geometry/bounds.h"
 #include "geometry/geometry.h"
 #include "mask.h"
 #include "mesh/cgal.h"

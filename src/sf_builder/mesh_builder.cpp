@@ -41,7 +41,7 @@
 #include "error/try.h"
 #include "error/utils.h"
 #include "fmt_impls.h"
-#include "geometry/geometry.h"
+#include "geometry/bounds.h"
 #include "gis/Dataset.h"
 #include "gis/srs/Kind.h"
 #include "gis/srs/System.h"

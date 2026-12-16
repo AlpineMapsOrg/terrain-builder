@@ -22,7 +22,7 @@
 
 #include "earth.h"
 #include "fmt_impls.h"
-#include "geometry/geometry.h"
+#include "geometry/bounds.h"
 
 namespace octree {
 

@@ -35,8 +35,7 @@ namespace {
 
 dag::ClusterBatch sample_batch() {
     dag::ClusterBatch batch;
-    batch.metadata.group_assignment = { 0 };
-    batch.metadata.triangle_counts = { 1 };
+    batch.metadata.clusters = { { .group_index = 0, .bounds = { { 0.0, 0.0, 0.0 }, { 1.0, 1.0, 0.0 } } } };
     batch.metadata.groups = { {
         .children = { { octree::Id::root().child(4).value(), 3 } },
         .error = 12.5,
@@ -83,7 +82,7 @@ TEST_CASE("DAG storage reopens a published batch and reads its metadata without 
     const dag::storage::MetadataStorage metadata_storage = REQUIRE_VALUE(dag::storage::open_metadata(path));
     REQUIRE(REQUIRE_VALUE(io::filesystem::remove(full_paths.front())));
     const dag::NodeMetadata metadata = REQUIRE_VALUE(metadata_storage.load(root));
-    CHECK(metadata.group_assignment == batch.metadata.group_assignment);
+    CHECK(metadata.clusters == batch.metadata.clusters);
     CHECK(metadata.groups.front().error == batch.metadata.groups.front().error);
 }
 

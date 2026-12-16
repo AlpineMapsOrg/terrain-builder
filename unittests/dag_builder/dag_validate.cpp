@@ -26,7 +26,7 @@
 
 TEST_CASE("validate accepts a consistent batch", "[dag_builder][dag_validate]") {
     dag::ClusterBatch batch;
-    batch.metadata = { .group_assignment = { 0 }, .triangle_counts = { 1 }, .groups = { { .children = {}, .error = 0.5, .bounds = {} } } };
+    batch.metadata = { .clusters = { { .group_index = 0, .bounds = {} } }, .groups = { { .children = {}, .error = 0.5, .bounds = {} } } };
     batch.clustering.positions = { { 0.0, 0.0, 0.0 }, { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 } };
     batch.clustering.clusters = { { .id = 0, .vertex_indices = { 0, 1, 2 }, .local_triangles = { { 0, 1, 2 } }, .uvs = {}, .texture_id = std::nullopt, .absolute_error = 0.5 } };
 
@@ -36,12 +36,9 @@ TEST_CASE("validate accepts a consistent batch", "[dag_builder][dag_validate]") 
 
 TEST_CASE("validate rejects inconsistent metadata", "[dag_builder][dag_validate]") {
     // One cluster in one group.
-    dag::NodeMetadata metadata = { .group_assignment = { 0 }, .triangle_counts = { 1 }, .groups = { { .children = {}, .error = 0.5, .bounds = {} } } };
+    dag::NodeMetadata metadata = { .clusters = { { .group_index = 0, .bounds = {} } }, .groups = { { .children = {}, .error = 0.5, .bounds = {} } } };
     SECTION("group assignment names no group") {
-        metadata.group_assignment = { 1 };
-    }
-    SECTION("no triangle count per group assignment") {
-        metadata.triangle_counts.clear();
+        metadata.clusters.front().group_index = 1;
     }
     SECTION("group error not finite") {
         metadata.groups.front().error = std::numeric_limits<double>::quiet_NaN();
@@ -55,18 +52,17 @@ TEST_CASE("validate rejects inconsistent metadata", "[dag_builder][dag_validate]
 TEST_CASE("validate rejects inconsistent batches", "[dag_builder][dag_validate]") {
     // Three positions, one cluster of three vertices in one group.
     dag::ClusterBatch batch;
-    batch.metadata = { .group_assignment = { 0 }, .triangle_counts = { 1 }, .groups = { { .children = {}, .error = 0.5, .bounds = {} } } };
+    batch.metadata = { .clusters = { { .group_index = 0, .bounds = {} } }, .groups = { { .children = {}, .error = 0.5, .bounds = {} } } };
     batch.clustering.positions = { { 0.0, 0.0, 0.0 }, { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 } };
     batch.clustering.clusters = { { .id = 0, .vertex_indices = { 0, 1, 2 }, .local_triangles = { { 0, 1, 2 } }, .uvs = {}, .texture_id = std::nullopt, .absolute_error = 0.5 } };
     SECTION("metadata inconsistent") {
-        batch.metadata.group_assignment = { 1 };
+        batch.metadata.clusters.front().group_index = 1;
     }
     SECTION("clustering inconsistent") {
         batch.clustering.clusters.front().vertex_indices = { 0, 1, 3 };
     }
     SECTION("no group assignment per cluster") {
-        batch.metadata.group_assignment = { 0, 0 };
-        batch.metadata.triangle_counts = { 1, 1 };
+        batch.metadata.clusters = { { .group_index = 0, .bounds = {} }, { .group_index = 0, .bounds = {} } };
     }
 
     const auto error = REQUIRE_ERROR(dag::validate(batch));

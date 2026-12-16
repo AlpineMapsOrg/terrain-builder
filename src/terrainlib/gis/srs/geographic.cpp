@@ -27,7 +27,7 @@
 
 #include "error/Context.h"
 #include "error/utils.h"
-#include "geometry/geometry.h"
+#include "geometry/bounds.h"
 #include "gis/srs/Kind.h"
 #include "gis/srs/Unit.h"
 #include "gis/srs/classify.h"

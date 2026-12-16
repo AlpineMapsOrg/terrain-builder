@@ -38,8 +38,7 @@ namespace {
 
 dag::ClusterBatch sample_batch() {
     dag::ClusterBatch batch;
-    batch.metadata.group_assignment = { 0 };
-    batch.metadata.triangle_counts = { 1 };
+    batch.metadata.clusters = { { .group_index = 0, .bounds = { { 0.0, 0.0, 0.0 }, { 1.0, 1.0, 0.0 } } } };
     batch.metadata.groups = { {
         .children = { { octree::Id::root().child(4).value(), 3 } },
         .error = 12.5,
@@ -76,7 +75,7 @@ TEST_CASE("runtime DAG envelope codec is reentrant", "[dag_builder][codec]") {
                 return false;
             }
             const auto loaded = codec.read(path);
-            return loaded.has_value() && loaded->metadata.group_assignment == batch.metadata.group_assignment;
+            return loaded.has_value() && loaded->metadata.clusters == batch.metadata.clusters;
         }));
     }
     for (auto& operation : operations) {
@@ -96,6 +95,20 @@ TEST_CASE("read gives back the metadata write stored", "[dag_builder][codec]") {
     CHECK(read_batch.metadata == batch.metadata);
 }
 
+TEST_CASE("read gives back the metadata of a leaf cluster", "[dag_builder][codec]") {
+    TempDirectory output;
+    dag::codec::ClusterBatch codec;
+    const std::filesystem::path node_path(output.path() / "node");
+    dag::ClusterBatch batch = sample_batch();
+    batch.metadata.clusters.front().group_index = std::nullopt;
+    batch.metadata.groups.clear();
+    REQUIRE_VALUE(codec.write(node_path, batch));
+
+    const dag::ClusterBatch read_batch = REQUIRE_VALUE(codec.read(node_path));
+
+    CHECK(read_batch.metadata == batch.metadata);
+}
+
 TEST_CASE("DAG codec rejects invalid batches and inconsistent files", "[dag_builder][codec]") {
     TempDirectory output;
     dag::codec::ClusterBatch codec;
@@ -104,7 +117,7 @@ TEST_CASE("DAG codec rejects invalid batches and inconsistent files", "[dag_buil
 
     SECTION("write") {
         auto batch = sample_batch();
-        batch.metadata.group_assignment.clear();
+        batch.metadata.clusters.clear();
 
         CHECK_ASSERTS(codec.write(node_path, batch));
         CHECK_FALSE(REQUIRE_VALUE(io::filesystem::exists(node_paths[0])));
@@ -113,7 +126,7 @@ TEST_CASE("DAG codec rejects invalid batches and inconsistent files", "[dag_buil
 
     SECTION("write invalid metadata") {
         auto batch = sample_batch();
-        batch.metadata.group_assignment = { 1 };
+        batch.metadata.clusters.front().group_index = 1;
 
         CHECK_ASSERTS(codec.write(node_path, batch));
         CHECK_FALSE(REQUIRE_VALUE(io::filesystem::exists(node_paths[0])));

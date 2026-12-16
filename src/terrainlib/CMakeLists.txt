@@ -25,7 +25,6 @@ add_library(terrainlib
     SphereProjector.h
     VecHash.h
     VecRange.h
-    WorkerGroup.h
     array_utils.h
     build_config.h
     common_error_codes.h
@@ -55,13 +54,12 @@ add_library(terrainlib
     vector_utils.h
 
     cli_support/ProgressIndicator.h cli_support/ProgressIndicator.cpp
+    cli_support/for_each_with_progress.h
     cli_support/log.h cli_support/log.cpp
     cli_support/stop_signal.h cli_support/stop_signal.cpp
     cli_support/octree_id.h
 
     containers/Buffer.h
-    containers/ChunkedRingBuffer.h
-    containers/ChunkedRingWriter.h
     containers/Cow.h
     containers/FixedArray.h
     containers/FixedString.h

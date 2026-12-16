@@ -46,7 +46,7 @@
 
 #include "error/try.h"
 #include "error/utils.h"
-#include "geometry/geometry.h"
+#include "geometry/bounds.h"
 #include "gis/CplError.h"
 #include "gis/GeoTransform.h"
 #include "gis/OgrError.h"

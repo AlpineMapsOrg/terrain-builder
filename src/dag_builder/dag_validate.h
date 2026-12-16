@@ -40,12 +40,9 @@ struct InconsistentBatch : alp::MessageCode<"the batch is inconsistent"> {};
 
 [[nodiscard]]
 inline alp::Result<void, InconsistentMetadata> validate(const NodeMetadata &metadata) {
-    if (metadata.triangle_counts.size() != metadata.group_assignment.size()) {
-        return alp::make_error(InconsistentMetadata{}, fmt::format("the metadata holds {} triangle counts for {} group assignments", metadata.triangle_counts.size(), metadata.group_assignment.size()));
-    }
-    for (const auto [cluster_index, group_index] : enumerate(metadata.group_assignment)) {
-        if (group_index >= metadata.groups.size()) {
-            return alp::make_error(InconsistentMetadata{}, fmt::format("cluster {} names group {}, but there are {} groups", cluster_index, group_index, metadata.groups.size()));
+    for (const auto [cluster_index, cluster] : enumerate(metadata.clusters)) {
+        if (cluster.group_index.has_value() && cluster.group_index.value() >= metadata.groups.size()) {
+            return alp::make_error(InconsistentMetadata{}, fmt::format("cluster {} names group {}, but there are {} groups", cluster_index, cluster.group_index.value(), metadata.groups.size()));
         }
     }
     for (const auto [group_index, group] : enumerate(metadata.groups)) {
@@ -66,8 +63,8 @@ inline alp::Result<void, InconsistentBatch> validate(const NodeMetadata &metadat
     if (!clustering_result.has_value()) {
         return alp::make_error(InconsistentBatch{}, std::move(clustering_result).error());
     }
-    if (metadata.group_assignment.size() != clustering.clusters.size()) {
-        return alp::make_error(InconsistentBatch{}, fmt::format("the metadata holds {} group assignments for {} clusters", metadata.group_assignment.size(), clustering.clusters.size()));
+    if (metadata.clusters.size() != clustering.clusters.size()) {
+        return alp::make_error(InconsistentBatch{}, fmt::format("the metadata describes {} clusters, but the clustering holds {}", metadata.clusters.size(), clustering.clusters.size()));
     }
     return {};
 }

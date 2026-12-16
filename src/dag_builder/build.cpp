@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <fmt/format.h>
+#include <glm/glm.hpp>
 #include <glm/gtx/component_wise.hpp>
 #include <libassert/assert.hpp>
 #include <tbb/concurrent_vector.h>
@@ -52,12 +53,13 @@
 #include "octree/Space.h"
 #include "mesh/storage.h"
 #include "hierarchy/traverse.h"
-#include "cli_support/ProgressIndicator.h"
+#include "cli_support/for_each_with_progress.h"
 #include "partition.h"
 #include "simplify.h"
 #include "slice.h"
 #include "store/Checkpointer.h"
 #include "range_utils.h"
+#include "parent_child_nodes.h"
 #include "storage.h"
 #include "utils.h"
 #include "vertex_lock.h"
@@ -177,17 +179,18 @@ struct BuildContext {
 
 // Assemble a node's metadata from a build_lod result.
 dag::NodeMetadata build_node_metadata(
-    std::vector<uint32_t> group_assignment,
+    const std::vector<uint32_t> &group_assignment,
     const PartitionToClusters &group_children,
     const Clustering &merged,
     const Clustering &simplified,
-    const std::vector<dag::Id> &cluster_sources,
+    const std::vector<dag::ClusterId> &cluster_sources,
     const std::unordered_map<octree::Id, dag::NodeMetadata> &cluster_metadata) {
     dag::NodeMetadata metadata;
-    metadata.group_assignment = std::move(group_assignment);
-    metadata.triangle_counts = transform_vector(simplified.clusters, [](const Cluster &cluster) {
-        return cluster.triangle_count();
-    });
+    metadata.clusters.reserve(group_assignment.size());
+    for (const auto &[final_index, group_index] : enumerate(group_assignment)) {
+        const radix::geometry::Aabb3d bounds = compute_cluster_bounds(simplified.clusters[final_index], simplified.positions);
+        metadata.clusters.push_back(dag::ClusterMetadata{.group_index = group_index, .bounds = bounds});
+    }
     metadata.groups.resize(group_children.segment_count());
 
     // map child indices to dag ids
@@ -198,14 +201,16 @@ dag::NodeMetadata build_node_metadata(
     }
 
     // compute group bounds
-    for (dag::Group &group : metadata.groups) {
-        for (const dag::Id &child : group.children) {
-            group.bounds.expand_by(dag::get_group_bounds(cluster_metadata.at(child.source_batch), child.cluster_index));
+    for (dag::GroupMetadata &group : metadata.groups) {
+        for (const dag::ClusterId &child : group.children) {
+            const dag::NodeMetadata &child_metadata = cluster_metadata.at(child.batch);
+            const dag::LodMetrics child_metrics = dag::get_lod_metrics_for_cluster(child_metadata, child.cluster_index);
+            group.bounds.expand_by(child_metrics.bounds);
         }
     }
 
     // compute group error
-    for (const auto &[final_index, group_index] : enumerate(metadata.group_assignment)) {
+    for (const auto &[final_index, group_index] : enumerate(group_assignment)) {
         double &error = metadata.groups[group_index].error;
         error = std::max(error, simplified.clusters[final_index].absolute_error);
     }
@@ -220,7 +225,7 @@ dag::ClusterBatch load_and_simplify_dag_nodes(
     const double epsilon,
     const radix::geometry::Aabb3d &node_bounds,
     const BuildContext &ctx) {
-    std::vector<dag::Id> cluster_sources;
+    std::vector<dag::ClusterId> cluster_sources;
     std::vector<Clustering> filtered;
     std::unordered_map<octree::Id, dag::NodeMetadata> cluster_metadata;
 
@@ -260,7 +265,7 @@ dag::ClusterBatch load_and_simplify_dag_nodes(
     // Run nanite-style grouping, simplification, splitting.
     auto [simplified, group_assignment, group_children] = build_lod(merged, ctx.options, node_bounds, filter);
 
-    dag::NodeMetadata metadata = build_node_metadata(std::move(group_assignment), group_children, merged, simplified, cluster_sources, cluster_metadata);
+    dag::NodeMetadata metadata = build_node_metadata(group_assignment, group_children, merged, simplified, cluster_sources, cluster_metadata);
 
     return {std::move(metadata), std::move(simplified)};
 }
@@ -396,35 +401,13 @@ std::vector<octree::Id> find_relevant_input_nodes(
     return result;
 }
 
-// The region that may hold clusters belonging to the given node. Reaches past its own bounds, since ownership is based on group centroids.
-radix::geometry::Aabb3d find_cluster_search_bounds(
-    const octree::Id &target_id,
-    const octree::OddLevelShifted &shifted_space) {
-    // We cannot rely on the intersecting nodes on the next level, since some neighbours clusters may has a centroid in this node's bounds. This can happen when the groups is split at the end of the pipeline.
-    const radix::geometry::Aabb3d node_bounds = shifted_space.get_node_bounds(target_id);
-    ASSERT(geometry::is_finite(node_bounds) && !geometry::is_empty(node_bounds), target_id, node_bounds);
-    const radix::geometry::Aabb3d padded_bounds = geometry::pad_bounds_relative(node_bounds, 0.5 - 1e-6);
-    const std::optional<radix::geometry::Aabb3d> search_bounds_opt = radix::geometry::intersection_inclusive(padded_bounds, shifted_space.bounds());
-    // The padded bounds contain the node's own, which OddLevelShifted clips to the space.
-    ASSERT(search_bounds_opt.has_value(), target_id);
-    return *search_bounds_opt;
-}
-
-// Nodes one level finer that may hold data belonging to the given node.
-octree::IdRect find_relevant_dag_nodes(
-    const octree::Id &target_id,
-    const octree::OddLevelShifted &shifted_space) {
-    const radix::geometry::Aabb3d search_bounds = find_cluster_search_bounds(target_id, shifted_space);
-    return shifted_space.get_intersecting_nodes_on_level(search_bounds, target_id.level() + 1);
-}
-
 // Nodes one level finer that may hold data belonging to the given node and are resident.
 std::vector<octree::Id> find_relevant_resident_dag_nodes(
     const octree::Id &target_id,
     const std::unordered_set<octree::Id> &prev_level_built,
     const octree::OddLevelShifted &shifted_space) {
     std::vector<octree::Id> result;
-    for (const octree::Id &child : find_relevant_dag_nodes(target_id, shifted_space)) {
+    for (const octree::Id &child : find_possible_child_nodes(target_id, shifted_space)) {
         if (prev_level_built.contains(child)) {
             result.push_back(child);
         }
@@ -543,9 +526,6 @@ alp::Result<std::unordered_set<octree::Id>, BuildError> build_level(
 
     tbb::concurrent_vector<octree::Id> built_ids;
 
-    cli_support::ProgressIndicator progress(targets.size());
-    auto progress_thread = progress.start_monitoring();
-
     // Links the target from the checkpoint, or builds and saves it.
     const auto process_target = [&](const octree::Id& target) -> alp::Result<void, BuildError> {
         if (ctx.checkpoint.has(target)) {
@@ -577,15 +557,7 @@ alp::Result<std::unordered_set<octree::Id>, BuildError> build_level(
 
     const parallel::Execution execution = ctx.options.parallelize ? parallel::Execution::Parallel : parallel::Execution::Serial;
     // A failure stops the level like a stop request: active tasks finish their nodes, queued ones are skipped.
-    auto level_result = parallel::try_for_each(targets, [&](const octree::Id& target) {
-        auto target_result = process_target(target);
-        progress.task_finished();
-        return target_result;
-    }, ctx.stop, execution);
-
-    // Targets skipped after a failure never finish, so the monitor has to be stopped rather than waited for.
-    progress_thread.request_stop();
-    progress_thread.join();
+    auto level_result = cli_support::try_for_each_with_progress(targets, process_target, ctx.stop, execution);
     ALP_TRY(std::move(level_result));
 
     return std::unordered_set<octree::Id>(built_ids.begin(), built_ids.end());

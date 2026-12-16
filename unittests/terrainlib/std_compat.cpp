@@ -93,3 +93,20 @@ TEST_CASE("append_range_fallback leaves the vector unchanged when an element thr
     CHECK_THROWS(std_compat::detail::append_range_fallback(vector, range));
     CHECK(vector == std::vector<int>{1, 2});
 }
+
+TEST_CASE("assign_range_fallback replaces the existing elements", "[std_compat]") {
+    std::vector<int> vector{1, 2, 3};
+    SECTION("contiguous") {
+        const std::vector<int> range{4, 5};
+        std_compat::detail::assign_range_fallback(vector, range);
+    }
+    SECTION("forward") {
+        const std::list<int> range{4, 5};
+        std_compat::detail::assign_range_fallback(vector, range);
+    }
+    SECTION("input") {
+        std::istringstream input("4 5");
+        std_compat::detail::assign_range_fallback(vector, std::views::istream<int>(input));
+    }
+    CHECK(vector == std::vector<int>{4, 5});
+}
